@@ -2,9 +2,9 @@ import {seats} from './hall.js';
 
 // Software perspective fallback for devices without WebGL. Shares the seat
 // coordinates, eye position and look controls with the normal auditorium.
-export function mountPerspective(input,{reduced=false}={}){
- const canvas=document.createElement('canvas');canvas.className='soft-view';
- canvas.setAttribute('aria-hidden','true');input.after(canvas);
+export function mountPerspective(input,{reduced=false,direct=false}={}){
+ const canvas=direct?input:document.createElement('canvas');
+ if(!direct){canvas.className='soft-view';canvas.setAttribute('aria-hidden','true');input.after(canvas);}
  const ctx=canvas.getContext('2d');
  if(!ctx)throw new Error('Canvas is unavailable');
  const geo=[];

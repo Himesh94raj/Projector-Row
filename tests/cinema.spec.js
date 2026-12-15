@@ -5,11 +5,11 @@ test('all 120 seats and the last-row camera look-around',async({page})=>{
  await page.locator('[data-seat=K12]').click();
  await expect(page.locator('#seat-badge')).toContainText('K12');
  await expect(page.locator('#fallback')).toBeHidden();
- await expect(page.locator('canvas')).toBeFocused();
- await page.waitForFunction(()=>document.querySelector('canvas').width>500);
+ await expect(page.locator('#theatre')).toBeFocused();
+ await page.waitForFunction(()=>document.querySelector('#theatre').width>500);
  // Reduced motion is separately covered; here wait for the eased arrival before comparing pixels.
  await page.waitForTimeout(1050);
- const image=page.locator('canvas');
+ const image=page.locator('#theatre');
  const facing=await image.screenshot();
  await page.keyboard.press('ArrowRight');
  await page.keyboard.press('ArrowRight');
@@ -72,4 +72,43 @@ test('interactive seat view still works without WebGL',async({page})=>{
  await page.getByRole('button',{name:'Look right'}).click();
  expect((await image.screenshot()).equals(facing)).toBe(false);
  await expect(page.locator('#fallback')).toBeHidden();
+});
+test('compare renders two distinct views and follows changes',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Compare views'}).click();
+ const dialog=page.getByRole('dialog',{name:'Compare two seats'});
+ await expect(dialog.locator('#facts-a')).toContainText('K12');
+ await expect(dialog.locator('#facts-b')).toContainText('F6');
+ // Wait for the 2D preview to draw the brighter screen art, not just a canvas box.
+ await expect.poll(()=>dialog.locator('#canvas-a').evaluate(canvas=>{
+  const ctx=canvas.getContext('2d'), data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  return data.some((v,i)=>i%4===0&&v>175);
+ })).toBe(true);
+ const first=await dialog.locator('#canvas-a').screenshot(),second=await dialog.locator('#canvas-b').screenshot();
+ expect(first.equals(second)).toBe(false);
+ await dialog.getByLabel('Seat A',{exact:true}).selectOption('A1');
+ await expect(dialog.locator('#facts-a')).toContainText('A1');
+ await dialog.getByRole('button',{name:'Open Seat A'}).click();
+ await expect(page.locator('#seat-badge')).toContainText('A1');
+});
+test('finder only offers contiguous affordable groups and selects without holding',async({page})=>{
+ await page.goto('/');
+ await page.getByRole('button',{name:'Find seats together'}).click();
+ const dialog=page.getByRole('dialog',{name:'Find seats together'});
+ await expect(dialog.locator('.group-card').first()).toBeVisible();
+ const candidates=await dialog.locator('.group-card').evaluateAll(nodes=>nodes.map(n=>({ids:n.dataset.group.split(','),cost:+n.textContent.match(/₹([\d,]+) total/)[1].replaceAll(',','')})));
+ for(const {ids,cost} of candidates){
+  expect(ids).toHaveLength(3);expect(cost).toBeLessThanOrEqual(1000);
+  const numbers=ids.map(id=>+id.slice(1));
+  expect(numbers).toEqual([numbers[0],numbers[0]+1,numbers[0]+2]);
+  expect(numbers[2]<=6||numbers[0]>=7).toBe(true);
+ }
+ await dialog.getByLabel('Total budget (₹)').fill('700');
+ await dialog.getByRole('button',{name:'Find seats',exact:true}).click();
+ await expect(dialog.getByRole('status')).toContainText('No contiguous groups');
+ await dialog.getByLabel('Total budget (₹)').fill('1000');
+ await dialog.getByRole('button',{name:'Find seats',exact:true}).click();
+ await dialog.getByRole('button',{name:'Select group'}).first().click();
+ await expect(page.locator('#count')).toHaveText('3 / 6');
+ await expect(page.locator('#book')).toContainText('Hold seats');
 });

@@ -1,5 +1,6 @@
 import './style.css';
 import {rows,seats,byId,films,shows,seeded,showKey} from './hall.js';
+import {recommend,sightline,screenDistance} from './seat-advice.js';
 import {availability,hold,confirm,release} from './ledger.js';
 
 const el=(id)=>document.getElementById(id);
@@ -18,6 +19,7 @@ document.querySelector('#app').innerHTML=`
 <section class="workspace" aria-label="Cinema booking">
 <div class="main-panel">
 <div class="panel-head"><div><span class="eyebrow">01 / AUDITORIUM</span><h2>Choose your seats</h2></div><nav class="mode" aria-label="View mode"><button id="map-mode" aria-pressed="true">▦ &nbsp; Top view</button><button id="seat-mode" aria-pressed="false" disabled>◉ &nbsp; Seat view</button></nav></div>
+<div class="seat-tools"><span>Choosing the right view?</span><button id="open-compare">Compare views</button><button id="open-finder">Find seats together</button></div>
 <div id="map-panel" class="map-panel"><div class="screen-mark"><i></i><span>SCREEN</span></div><div id="map" class="map" aria-label="Complete overhead seat map"></div><div class="legend"><span><i class="l-free"></i> Available</span><span><i class="l-best"></i> Best angle</span><span><i class="l-sel"></i> Selected</span><span><i class="l-taken"></i> Taken / held</span></div></div>
 <div id="seat-panel" class="seat-panel" hidden><canvas id="theatre" tabindex="0" aria-label="Interactive cinema view; drag or use arrow keys to look around"></canvas><div class="view-top"><span class="badge" id="seat-badge"></span><button id="reset">↻ Face screen</button></div><div class="view-bottom"><div><span id="angle"></span><small>Drag or use arrow keys to look around</small></div><div class="look" aria-label="Look around controls"><button data-look="-1 0" aria-label="Look left">←</button><button data-look="0 1" aria-label="Look up">↑</button><button data-look="0 -1" aria-label="Look down">↓</button><button data-look="1 0" aria-label="Look right">→</button></div></div><div id="fallback" hidden>3D is unavailable on this device. The full overhead map and booking still work.</div></div>
 <div class="panel-foot"><span id="hint">Click any seat to fly in. Taken seats can still be previewed.</span><button id="previous" hidden aria-label="Preview previous seat">←</button><button id="next" hidden aria-label="Preview next seat">→</button></div>
@@ -33,6 +35,20 @@ document.querySelector('#app').innerHTML=`
 </aside></section>
 <footer><span>PROJECTOR ROW &nbsp; / &nbsp; CINEMA EXPERIMENT</span><span>ORIGINAL PROCEDURAL AUDITORIUM</span></footer>
 </main>
+<dialog id="compare-dialog" aria-labelledby="compare-title" class="tool-dialog compare-dialog">
+<div class="dialog-top"><div><div class="eyebrow">03 / SIGHTLINES</div><h2 id="compare-title">Compare two seats</h2></div><button data-close="compare-dialog" class="dialog-close" aria-label="Close comparison">×</button></div>
+<p class="tool-copy">Both cameras face the same screen. Compare the angle, distance, and price before you choose.</p>
+<div class="compare-grid">
+<section class="compare-card"><label for="compare-a">Seat A</label><select id="compare-a"></select><canvas id="canvas-a" aria-label="Screen view from Seat A"></canvas><div id="facts-a" class="compare-facts"></div><button id="visit-a" class="secondary">Open Seat A</button></section>
+<section class="compare-card"><label for="compare-b">Seat B</label><select id="compare-b"></select><canvas id="canvas-b" aria-label="Screen view from Seat B"></canvas><div id="facts-b" class="compare-facts"></div><button id="visit-b" class="secondary">Open Seat B</button></section>
+</div><p class="disclaimer">Angles and distances are approximate for this fictional hall. Taken seats can still be compared.</p>
+</dialog>
+<dialog id="finder-dialog" aria-labelledby="finder-title" class="tool-dialog">
+<div class="dialog-top"><div><div class="eyebrow">04 / GROUP SEATING</div><h2 id="finder-title">Find seats together</h2></div><button data-close="finder-dialog" class="dialog-close" aria-label="Close seat finder">×</button></div>
+<p class="tool-copy">Find available seats in the same row without an aisle between you. Ranked by view within your total budget.</p>
+<form id="finder-form"><label for="party-size">Group size<select id="party-size"><option value="2">2 people</option><option value="3" selected>3 people</option><option value="4">4 people</option><option value="5">5 people</option><option value="6">6 people</option></select></label><label for="budget">Total budget (₹)<input id="budget" type="number" min="1" max="10000" step="1" required value="1000"></label><button class="primary">Find seats</button></form>
+<p id="finder-status" role="status" class="tool-copy"></p><div id="group-options"></div>
+</dialog>
 <dialog id="receipt"><div class="eyebrow">PROJECTOR ROW · DEMO TICKET</div><h2>You're in.</h2><p id="receipt-detail"></p><p class="disclaimer">Simulated booking. Not valid for admission.</p><button id="close-ticket" class="primary">Back to the cinema</button></dialog>`;
 
 const canPick=(id)=>!seeded(key()).has(id)&&(!snapshot[id]||(!snapshot[id].booked&&snapshot[id].owner===owner));
@@ -71,7 +87,7 @@ function renderFocus(){
  el('previous').hidden=el('next').hidden=view!=='seat';
  if(view==='map'){el('hint').textContent='Click any seat to fly in. Taken seats can still be previewed.';return;}
  el('seat-badge').textContent=seat.id+' / '+seat.tier;
- const horizontal=Math.round(Math.atan2(seat.x,-seat.z)*180/Math.PI);
+ const horizontal=Math.round(sightline(seat));
  el('angle').textContent=horizontal===0?'Centered sightline':Math.abs(horizontal)+'° '+(horizontal<0?'left':'right')+' of center';
  const hint=el('hint');hint.replaceChildren(document.createTextNode(seat.id+' · '+money(seat.price)+' '));
  const add=document.createElement('button');add.className='add';add.disabled=!canPick(seat.id)||!!expires||(!picked.has(seat.id)&&picked.size>=6);
@@ -104,7 +120,7 @@ async function refresh(){
   const data=await availability(requested);
   if(key()!==requested)return;
   const before=JSON.stringify(snapshot); snapshot=data;
-  if(before!==JSON.stringify(data)){clean();renderMap();renderBooking();renderFocus();}
+  if(before!==JSON.stringify(data)){clean();renderMap();renderBooking();renderFocus();if(el('finder-dialog').open&&finderCriteria)showGroups();}
  }catch{msg('Browser storage is unavailable. Seat previews still work.');}
 }
 async function switchShow(){
@@ -142,6 +158,74 @@ el('book').onclick=async()=>{
 };
 el('cancel').onclick=async()=>{if(busy)return;busy=true;try{await release(key(),owner);expires=0;heldSeats=[];changed();await refresh();msg('Hold released.');}catch{msg('Could not release the hold. It will expire automatically.');}finally{busy=false;renderBooking();renderFocus();}};
 el('close-ticket').onclick=()=>el('receipt').close();
+const compare = {a:'K12',b:'F6',views:null,loading:null};
+for(const side of ['a','b']){
+ const select=el('compare-'+side);
+ for(const s of seats) select.add(new Option(s.id+' · '+money(s.price),s.id));
+ select.onchange=()=>{
+  const other=side==='a'?'b':'a';
+  if(select.value===compare[other])compare[other]=compare[side];
+  compare[side]=select.value;paintCompare();
+ };
+ el('visit-'+side).onclick=()=>{el('compare-dialog').close();goSeat(compare[side]);};
+}
+async function paintCompare(){
+ for(const side of ['a','b']){
+  const s=byId.get(compare[side]);
+  el('compare-'+side).value=s.id;
+  const angle=Math.round(sightline(s));
+  const direction=Math.abs(angle)<2?'Centered':Math.abs(angle)+'° '+(angle<0?'left':'right');
+  el('facts-'+side).textContent=s.id+' · '+direction+' · '+screenDistance(s).toFixed(1)+' m · '+money(s.price);
+ }
+ try{
+  compare.loading??=import('./perspective.js').then(({mountPerspective})=>
+   Object.fromEntries(['a','b'].map(side=>[side,mountPerspective(el('canvas-'+side),{reduced:true,direct:true})])));
+  compare.views=await compare.loading;
+  if(el('compare-dialog').open)for(const side of ['a','b'])compare.views[side].activate(byId.get(compare[side]));
+ }catch{
+  for(const side of ['a','b'])el('canvas-'+side).replaceWith(Object.assign(document.createElement('p'),{textContent:'Preview unavailable on this device.'}));
+ }
+}
+el('open-compare').onclick=()=>{
+ if(view==='seat'&&focus){
+  if(focus!==compare.a&&focus===compare.b)compare.b=compare.a;
+  compare.a=focus;
+ }
+ el('compare-dialog').showModal();paintCompare();
+};
+el('compare-dialog').addEventListener('close',()=>Object.values(compare.views??{}).forEach(v=>v.pause()));
+let finderCriteria=null;
+function showGroups(){
+ const {count,budget}=finderCriteria;
+ const groups=recommend(count,budget,canPick);
+ const area=el('group-options');area.replaceChildren();
+ el('finder-status').textContent=groups.length
+   ? groups.length+(groups.length===1?' option':' options')+' within '+money(budget)
+   :'No contiguous groups within '+money(budget)+'. Try fewer seats or a higher budget.';
+ for(const [i,group] of groups.entries()){
+  const card=document.createElement('div');card.className='group-card';card.dataset.group=group.ids.join(',');
+  const info=document.createElement('div');
+  const title=document.createElement('strong');title.textContent=group.ids.join(' · ');
+  const meta=document.createElement('small');meta.textContent=(i===0?'Best view match · ':'')+money(group.total)+' total';
+  info.append(title,meta);
+  const pick=document.createElement('button');pick.className='secondary';pick.textContent='Select group';pick.disabled=!!expires||busy;
+  pick.onclick=async()=>{
+   const currentKey=key();await refresh();
+   if(currentKey!==key()||expires||busy||group.ids.some(id=>!canPick(id))){showGroups();el('finder-status').textContent='The seats changed. Please pick from the updated options.';return;}
+   picked=new Set(group.ids);el('finder-dialog').close();goMap();renderBooking();msg('Group selected. Hold seats when ready.');
+  };
+  card.append(info,pick);area.append(card);
+ }
+}
+el('open-finder').onclick=()=>{
+ el('finder-dialog').showModal();el('finder-form').requestSubmit();
+};
+el('finder-form').onsubmit=async(e)=>{
+ e.preventDefault();
+ finderCriteria={count:+el('party-size').value,budget:+el('budget').value};
+ await refresh();if(el('finder-dialog').open) showGroups();
+};
+document.querySelectorAll('[data-close]').forEach(btn=>btn.onclick=()=>el(btn.dataset.close).close());
 function tick(){
  if(!expires)return;
  const seconds=Math.max(0,Math.ceil((expires-Date.now())/1000));if(seconds===lastSeconds)return;lastSeconds=seconds;
