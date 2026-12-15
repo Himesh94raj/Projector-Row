@@ -86,10 +86,15 @@ function goMap(){
 async function goSeat(id, moveFocus=true){
  focus=id;view='seat';renderFocus();
  try{
-  stageLoad??=import('./theatre.js').then(({mountTheatre})=>mountTheatre(el('theatre'),{reduced}));
+  stageLoad??=import('./theatre.js').then(({mountTheatre})=>mountTheatre(el('theatre'),{reduced})).catch(async()=>{
+   const {mountPerspective}=await import('./perspective.js');
+   const compatibility=mountPerspective(el('theatre'),{reduced});
+   compatibility.software=true;
+   return compatibility;
+  });
   stage=await stageLoad;
   if(view!=='seat'||focus!==id)return;
-  stage.activate(byId.get(id)); if(moveFocus)el('theatre').focus({preventScroll:true});
+  stage.activate(byId.get(id)); if(stage.software) el('seat-badge').textContent+=' · Compatibility view'; if(moveFocus)el('theatre').focus({preventScroll:true});
  }catch{el('fallback').hidden=false;}
 }
 

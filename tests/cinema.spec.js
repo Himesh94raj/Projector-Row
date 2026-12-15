@@ -56,3 +56,20 @@ test('mobile retains all seat targets within screen width', async({page})=>{
  await page.locator('[data-seat=K12]').click();
  await expect(page.locator('#seat-badge')).toContainText('K12');
 });
+test('interactive seat view still works without WebGL',async({page})=>{
+ await page.addInitScript(()=>{
+  const original=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(type,...settings){
+   return type.startsWith('webgl')?null:original.call(this,type,...settings);
+  };
+ });
+ await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/');
+ await page.locator('[data-seat=K12]').click();
+ await expect(page.locator('#seat-badge')).toContainText('Compatibility view');
+ const image=page.locator('.soft-view');
+ await expect(image).toBeVisible();
+ const facing=await image.screenshot();
+ await page.getByRole('button',{name:'Look right'}).click();
+ expect((await image.screenshot()).equals(facing)).toBe(false);
+ await expect(page.locator('#fallback')).toBeHidden();
+});

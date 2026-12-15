@@ -24,7 +24,7 @@ npm test
 ## How it works
 - **One hall definition:** Each seat has a label, price, row, and 3D coordinates. The HTML map and procedural Three.js auditorium use those same records.
 - **Seat-height camera:** An eased move lands at the seat's eye position. The default direction targets the screen; horizontal look-around is not clamped and the vertical tilt stops short of flipping. Reduced-motion users get a direct cut.
-- **Performance:** The HTML map opens without loading the 3D engine. The theater loads on the first preview and renders on changes. Repeated seat geometry is drawn with instanced meshes. The map is usable without WebGL.
+- **Performance:** The HTML map opens without loading the 3D engine. The theater loads on the first preview and renders on changes and batches repeated seat geometry. The map is usable without WebGL; a software-rendered perspective preserves the seat preview and look-around.
 - **Booking simulation:** IndexedDB serializes write transactions across tabs in one browser profile. A second tab can't take a seat already held by the first. Holds are scoped by film and showtime. This is not cross-device or production inventory; it does not use a server, collect payments, or issue valid tickets.
 
 `src/hall.js` is the data model; `src/theatre.js` renders the room; `src/ledger.js` handles reservations; `src/main.js` connects the interface. Browser tests cover the last-row flight, look-around, unavailable preview, a booking, hold expiry, mobile layout, and same-browser concurrency.
