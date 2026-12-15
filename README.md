@@ -4,6 +4,8 @@
 A small, original cinema-booking prototype. Start above the entire room, then fly into any one of **120 seats**, including the back corners. It is deliberately a fictional cinema: no third-party account, theater assets, payment or real ticketing.
 
 ## Try it
+[Open the live GitHub Pages demo](https://himesh94raj.github.io/Projector-Row/).
+
 1. Choose a fictional film and showtime.
 2. Tap **K12** in the full overhead plan to see a back corner. Try **F6** for a different angle.
 3. Drag, use the arrow keys, or tap the on-screen directions to look around. **Face screen** resets the view. **Top view** always returns you to the full map.
@@ -22,7 +24,7 @@ npm test
 ## How it works
 - **One hall definition:** Each seat has a label, price, row, and 3D coordinates. The HTML map and procedural Three.js auditorium use those same records.
 - **Seat-height camera:** An eased move lands at the seat's eye position. The default direction targets the screen; horizontal look-around is not clamped and the vertical tilt stops short of flipping. Reduced-motion users get a direct cut.
-- **Performance:** The HTML map opens without loading the 3D engine. The theater loads on the first preview and renders on changes. The map is usable without WebGL.
+- **Performance:** The HTML map opens without loading the 3D engine. The theater loads on the first preview and renders on changes. Repeated seat geometry is drawn with instanced meshes. The map is usable without WebGL.
 - **Booking simulation:** IndexedDB serializes write transactions across tabs in one browser profile. A second tab can't take a seat already held by the first. Holds are scoped by film and showtime. This is not cross-device or production inventory; it does not use a server, collect payments, or issue valid tickets.
 
 `src/hall.js` is the data model; `src/theatre.js` renders the room; `src/ledger.js` handles reservations; `src/main.js` connects the interface. Browser tests cover the last-row flight, look-around, unavailable preview, a booking, hold expiry, mobile layout, and same-browser concurrency.

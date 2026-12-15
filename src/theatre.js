@@ -17,7 +17,6 @@ export function mountTheatre(canvas,{reduced=false}={}){
  const glow=(color,intensity=2)=>new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:intensity});
  const copper=glow('#f7a065',1.8);
  const box=(x,y,z,w,h,d,m)=>{const q=new T.Mesh(new T.BoxGeometry(w,h,d),m);q.position.set(x,y,z);scene.add(q);return q;};
- const sphere=(x,y,z,rx,ry,rz,m)=>{const q=new T.Mesh(new T.SphereGeometry(1,22,14),m);q.position.set(x,y,z);q.scale.set(rx,ry,rz);scene.add(q);return q;};
  scene.add(new T.HemisphereLight('#ffd5bd','#343451',2.1));
  const projector=new T.PointLight('#aeb9ff',39,24,1.3);projector.position.set(0,3,-1);scene.add(projector);
  const backLight=new T.DirectionalLight('#ef8362',1.15);backLight.position.set(-5,8,-14);scene.add(backLight);
@@ -47,16 +46,34 @@ export function mountTheatre(canvas,{reduced=false}={}){
   box(0,y-.08,z,12.9,.19,1.14,carpet);
   for(const x of [-5.7,-.48,.48,5.7]) box(x,y+.037,z+.48,.13,.028,.025,copper);
  }
- for(const s of seats){
-  const {x,y,z,r}=s; const fabric=r>=8?red2:red;
-  box(x,y+.30,z,.55,.10,.48,rail);
-  sphere(x,y+.39,z+.015,.29,.11,.255,fabric);
-  const back=box(x,y+.76,z-.235,.55,.74,.16,fabric);back.rotation.x=.10;
-  sphere(x,y+1.105,z-.261,.275,.092,.085,fabric);
-  box(x-.32,y+.53,z,.085,.09,.39,rail);
-  box(x+.32,y+.53,z,.085,.09,.39,rail);
-  box(x-.25,y+.17,z-.08,.08,.35,.31,rail);
-  box(x+.25,y+.17,z-.08,.08,.35,.31,rail);
+ // Batch repeated upholstery and hardware into instanced meshes: 960
+ // seat pieces take at most six draw calls instead of one per piece.
+ const groups=new Map();
+ const seatBox=new T.BoxGeometry(1,1,1),seatRound=new T.SphereGeometry(1,14,9);
+ function piece(geometry,material,x,y,z,sx,sy,sz,tilt=0){
+  const key=geometry.uuid+material.uuid;
+  if(!groups.has(key))groups.set(key,{geometry,material,transforms:[]});
+  groups.get(key).transforms.push([x,y,z,sx,sy,sz,tilt]);
+ }
+ for(const {x,y,z,r} of seats){
+  const fabric=r>=8?red2:red;
+  piece(seatBox,rail,x,y+.30,z,.55,.10,.48);
+  piece(seatRound,fabric,x,y+.39,z+.015,.29,.11,.255);
+  piece(seatBox,fabric,x,y+.76,z-.235,.55,.74,.16,.10);
+  piece(seatRound,fabric,x,y+1.105,z-.261,.275,.092,.085);
+  for(const offset of [-1,1]){
+   piece(seatBox,rail,x+offset*.32,y+.53,z,.085,.09,.39);
+   piece(seatBox,rail,x+offset*.25,y+.17,z-.08,.08,.35,.31);
+  }
+ }
+ const dummy=new T.Object3D();
+ for(const {geometry,material,transforms} of groups.values()){
+  const mesh=new T.InstancedMesh(geometry,material,transforms.length);
+  transforms.forEach(([x,y,z,sx,sy,sz,tilt],i)=>{
+   dummy.position.set(x,y,z);dummy.scale.set(sx,sy,sz);dummy.rotation.set(tilt,0,0);
+   dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+  });
+  scene.add(mesh);
  }
  function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();dirty=true;request();}
  const ro=new ResizeObserver(resize);ro.observe(canvas);
